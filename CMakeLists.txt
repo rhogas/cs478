@@ -16,3 +16,6 @@ FetchContent_MakeAvailable(seqan3)
 add_executable(aligner P1.cpp)
 target_compile_features(aligner PRIVATE cxx_std_20)
 target_link_libraries(aligner PRIVATE seqan3::seqan3)
+
+add_executable(suboptimal P2.cpp)
+target_compile_features(suboptimal PRIVATE cxx_std_20)

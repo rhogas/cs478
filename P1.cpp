@@ -367,6 +367,8 @@ int alignmentScore(const string &sequenceDNA, const string &sequenceProtein, con
 
 int main ()
 {
+    cout << "\nPP1: Alignments DNA + Protein alignment\n\n";
+
     ifstream dnaFile("dna.fasta");
     ifstream proteinFile("protein.fasta");
 
