@@ -278,7 +278,7 @@ int main ()
 
     string matrixFilename;
 
-    cout << "Enter scoring matrix filename (case sensitive): ";
+    cout << "Enter scoring matrix filename, recalling it is case sensitive (e.g.: 'BLOSUM62.txt'): ";
     getline(cin, matrixFilename);
 
     ifstream matrixFile(matrixFilename);
