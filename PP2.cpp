@@ -265,7 +265,7 @@ int alignmentScore(const string &sequence1, const string &sequence2, const map<c
 
 int main ()
 {
-    cout << "\n\nPP2: Suboptimal alignmentsn\n";
+    cout << "\n\nPP2: Suboptimal alignments\n\n";
 
     ifstream firstSequence("sequence1.fasta");
     ifstream secondSequence("sequence2.fasta");
@@ -278,7 +278,7 @@ int main ()
 
     string matrixFilename;
 
-    cout << "Enter scoring matrix filename, recalling it is case sensitive (e.g.: 'BLOSUM62.txt'): ";
+    cout << "Enter scoring matrix filename, recalling it is case sensitive (e.g.: 'BLOSUM62.txt', without quotes): ";
     getline(cin, matrixFilename);
 
     ifstream matrixFile(matrixFilename);
