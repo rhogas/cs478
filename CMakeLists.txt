@@ -19,3 +19,6 @@ target_link_libraries(aligner PRIVATE seqan3::seqan3)
 
 add_executable(suboptimal PP2.cpp)
 target_compile_features(suboptimal PRIVATE cxx_std_20)
+
+add_executable(transcripts PP10.cpp)
+target_compile_features(transcripts PRIVATE cxx_std_20)
