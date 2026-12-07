@@ -298,7 +298,7 @@ int main ()
 
 
     int n;
-    cout << "How many alignments would you like?\n";
+    cout << "How many alignments 'n' would you like?\n";
 
     while(!(cin >> n) || n <= 0)
     {
