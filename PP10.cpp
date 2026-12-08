@@ -6,6 +6,10 @@
 #include <sstream>
 #include <stdexcept>
 #include <algorithm>
+#include <utility>
+#include <seqan3/alphabet/nucleotide/dna5.hpp>
+#include <seqan3/alphabet/views/char_to.hpp>
+#include <seqan3/alphabet/views/translate.hpp>
 
 using namespace std;
 
@@ -31,73 +35,175 @@ bool isStopCodon(const string& codon)
     return codon == "TAA" || codon == "TAG" || codon == "TGA";
 }
 
-string findLongestORF(const string& dna)
+
+string findLongestSplicedORF(const string& dna, string& splicedDNA, const string& intronStart = "AG", const string& intronEnd = "GT")
 {
-    size_t bestStart = 0;
-    size_t bestLength = 0;
 
-    // Examine all three forward reading frames (+1, +2, +3)
-    for (size_t frame = 0; frame < 3; ++frame)
+    struct State
     {
-        bool insideORF = false;
-        size_t start = 0;
+        string orf;
+        string prefix; // Retained DNA before and within this ORF
+    };
 
-        for (size_t i = frame; i + 3 <= dna.size(); i += 3)
+    // We need to take into account the 0, 1 or 2 bases of an unfinished codon
+    // Dynamic programming is essential
+    vector<map<string, State>> dp(dna.size() + 1);
+    map<string, State> openIntrons;
+
+    string bestORF;
+    string bestPrefix;
+    size_t bestEnd = 0;
+
+    for (size_t i = 0; i <= dna.size(); ++i)
+    {
+        map<string, State>& states = dp[i];
+
+        // A new ORF may begin at any position. We have to be sure that we get a complete 'State' object
+        State& complete = states[""];
+
+        if (complete.orf.empty())
         {
-            string codon = dna.substr(i, 3);
+            complete.prefix = dna.substr(0, i);
+        }
 
-            if (isStopCodon(codon))
+        // Only complete codons can finish the reported ORF
+        if (complete.orf.size() > bestORF.size())
+        {
+            bestORF = complete.orf;
+            bestPrefix = complete.prefix;
+            bestEnd = i;
+        }
+
+        if (i == dna.size())
+        {
+            break; // We have finished checking
+        }
+
+        // Close possible introns, removing the ending 'GT' too
+        if (i + 2 <= dna.size() && dna.compare(i, 2, intronEnd) == 0)
+        {
+            for (const auto& entry : openIntrons)
             {
-                insideORF = false;
-                continue;
-            }
+                State& next = dp[i+2][entry.first];
 
-            // Keep the earliest start until the next stop
-
-            if (!insideORF && codon == "ATG")
-            {
-                start = i;
-                insideORF = true;
-            }
-
-            // ATG is inclusive!
-
-            if (insideORF)
-            {
-                size_t length = i+3-start;
-
-                if (length > bestLength)
+                if (entry.second.orf.size() > next.orf.size())
                 {
-                    bestStart = start;
-                    bestLength = length;
+                    next = entry.second;
                 }
             }
-        
         }
+
+        // Remember alternatives that start an intron at this 'AG'
+        if (i + 2 <= dna.size() && dna.compare(i, 2, intronStart) == 0)
+        {
+            for (const auto& entry : states)
+            {
+                State& candidate = openIntrons[entry.first];
+
+                if (entry.second.orf.size() > candidate.orf.size())
+                {
+                    candidate = entry.second;
+                }
+            }
+        }
+
+        // If not, retain this base
+        for (const auto& entry : states)
+        {
+            string pending = entry.first + dna[i];
+
+            if (pending.size() == 3)
+            {
+                // Includes codons formed across splice junctions
+                if (isStopCodon(pending))
+                {
+                    continue;
+                }
+
+                pending.clear();
+            }
+
+            string orf = entry.second.orf + dna[i];
+            State & next = dp[i+1][pending];
+
+            if (orf.size() > next.orf.size())
+            {
+                next = {orf, entry.second.prefix + dna[i]};
+            }
+        }
+        states.clear();
     }
-    
-    return dna.substr(bestStart, bestLength);
+
+    // Preserve the DNA outside the selected ORF
+    splicedDNA = bestPrefix + dna.substr(bestEnd);
+    return bestORF;
 }
+
+
+string translateORF(const string& orf)
+{
+    auto dna = seqan3::views::char_to<seqan3::dna5>(orf);
+
+    // Translate dna to aminoacids as in PP1
+    auto aminoAcids = seqan3::views::translate_single(dna, seqan3::translation_frames::forward_frame0);
+
+    string protein;
+
+    for (auto aminoAcid : aminoAcids)
+    {
+        protein += seqan3::to_char(aminoAcid);
+    }
+
+    return protein;
+}
+
+
 
 int main()
 {   
 
     cout << "\n\nPP10: Generate potential transcripts\n\n";
 
-    // Change the name of the file as you wish
-    ifstream dnaFile("pp10.fasta");
+    vector<string> genesList = {"HBA1", "HBA2", "TNF", "EPO", "FOS", "GAPDH", "LYZ", "B2M", "TTR", "SOD1"};
 
-    if (!dnaFile)
+
+    for (size_t i = 0; i < genesList.size(); ++i)
     {
-        cerr << "ERROR: DNA file could not be opened\n";
-        return 1;
+        string number = to_string(i + 1);
+        string prefix = "P10_gens/pp10_" + number;
+
+        ifstream dnaFile("P10_gens/pp_10_" + number + ".fasta");
+        ifstream cdsFile(prefix + "_" + genesList[i] + "_cds.fasta");
+        ifstream proteinFile(prefix + "_" + genesList[i] + "_protein.fasta");
+
+        if (!dnaFile || !cdsFile || !proteinFile)
+        {
+            cerr << "ERROR: could not open one of the three files\n";
+            return 1;
+        }
+
+        string dna = readFasta(dnaFile);
+        string referenceCDS = readFasta(cdsFile);
+        string referenceProtein = readFasta(proteinFile);
+
+
+
+        string splicedDNA;
+        string orf = findLongestSplicedORF(dna, splicedDNA, "AG", "GT"); // splicedDNA is edited by reference
+        string protein = translateORF(orf);
+
+        cout << "\n\n--- " << genesList[i] << " ---\n\n";
+
+        cout << "Spliced DNA: " << splicedDNA << "\n\n";
+        cout << "Predicted ORF: " << orf << "\n\n";
+        cout << "Reference CDS: " << referenceCDS << "\n\n";
+        cout << "Predicted protein: " << protein << "\n\n";
+        cout << "Reference protein: " << referenceProtein << "\n\n";
+
+        cout << "Predicted protein length: " << protein.size() << "\n\n";
+        cout << "Reference protein length: " << referenceProtein.size() << "\n\n\n";
+
     }
-
-    string dna = readFasta(dnaFile);
-    string orf = findLongestORF(dna);
-
-    cout << "Longest ORF DNA: " << orf << "\n";
-    cout << "Length: " << orf.size() << "\n";
 
     return 0;
 }
